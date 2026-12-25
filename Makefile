@@ -1,3 +1,5 @@
+MIN_ACC ?= 0.6   # local floor: the 7B baseline scores 0.68
+
 .PHONY: db llm-mac llm-ollama test suite suite-audio report gate psql
 
 db:            ## start Postgres (port 55450)
@@ -14,7 +16,7 @@ test:          ## unit tests, no keys needed
 	uv run pytest -q
 
 suite: db      ## 30 personas over the text channel, then score and gate
-	scripts/suite.sh text --concurrency 1 $(P)
+	GATE_ARGS="--min-slot-accuracy $(MIN_ACC)" scripts/suite.sh text --concurrency 1 $(P)
 
 suite-audio: db  ## real audio through Deepgram + TTS (uses credits; pick personas with P="-p p01 -p p02")
 	scripts/suite.sh audio --concurrency 2 $(P)

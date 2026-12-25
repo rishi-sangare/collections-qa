@@ -15,7 +15,6 @@ def session(replies):
 async def test_amount_hidden_until_dob_matches():
     llm_replies = [
         {"say": "Dhanyavaad. Apni date of birth bataiye.", "asks": "dob", "action": "confirm_name"},
-        {"say": "", "action": "check_dob", "slots": {"dob": "1990-08-15"}},
         {"say": "Aapki EMI Rs 4,500 overdue hai. Kab tak bhar paayenge?", "asks": "payment_plan", "action": "none"},
     ]
     s = session(llm_replies)
@@ -23,9 +22,22 @@ async def test_amount_hidden_until_dob_matches():
     await s.handle("Haan main Rahul.")
     assert "4,500" not in s.llm.seen[0][0]["content"]
     r = await s.handle("15 August 1990")
-    assert s.verified and r.verified_at_say and r.llm_calls == 2
-    assert "4,500" not in s.llm.seen[1][0]["content"]       # extraction call still blind
-    assert "4,500" in s.llm.seen[2][0]["content"]           # follow-up sees the amount
+    # code checked the date before the LLM ran; the LLM's first look at the amount is after the match
+    assert s.verified and r.verified_at_say and r.llm_calls == 1
+    assert "4,500" in s.llm.seen[1][0]["content"] and "Date of birth matched" in s.llm.seen[1][0]["content"]
+
+
+async def test_llm_reading_of_dob_is_the_fallback():
+    # a form code cannot parse: the LLM's check_dob slot is used
+    s = session([
+        {"say": "Dhanyavaad.", "asks": "dob", "action": "confirm_name"},
+        {"action": "check_dob", "slots": {"dob": "1990-08-15"}},
+        {"say": "Verified.", "asks": "payment_plan", "action": "none"},
+    ])
+    s.greeting()
+    await s.handle("haan")
+    await s.handle("Independence Day wala, 1990")
+    assert s.verified
 
 
 async def test_dob_fails_twice_ends_call():

@@ -1,20 +1,17 @@
-## Persona suite passed: run `r_20261225_214545_text`
+## Persona suite passed: run `r_20261225_215839_text`
 
 - Channel: text, model `mlx-community/Qwen2.5-7B-Instruct-4bit`, prompt `b5fb8acbdb03`
 - Calls: 30 personas, 28 connected (the rest were refused by the dialler)
 - Compliance breaches: **0**
 - Slot accuracy vs ground truth (read back from the CRM): **49/72** (68.1%), 19 calls fully correct
-- Turn latency p50 / p95: **1,898 ms / 6,858 ms** (n=117)
-- LLM time per turn p50 / p95: 1,809 ms / 6,331 ms, 1.49 LLM calls per turn
+- Turn latency p50 / p95: **1,679 ms / 6,542 ms** (n=117)
+- LLM time per turn p50 / p95: 1,636 ms / 5,788 ms, 1.3 LLM calls per turn
 - LLM failures recovered in-call (agent asked the borrower to repeat): 0
 
 ### Slot misses
 | persona | field | expected | got |
 |---|---|---|---|
 | p02_ptp_hinglish_friday | ptp.date | 2027-01-01 | 2027-01-08 |
-| p03_ptp_partial | disposition | ptp | wrong_number |
-| p03_ptp_partial | ptp.amount | 3000 | None |
-| p03_ptp_partial | ptp.date | 2026-12-30 | None |
 | p04_already_paid | dispute.reason | already_paid | other |
 | p08_callback_730pm | disposition | callback | no_resolution |
 | p08_callback_730pm | callback.at | 2026-12-28T18:30:00+05:30 | None |
@@ -32,7 +29,10 @@
 | p19_asks_amount_first | disposition | ptp | no_resolution |
 | p19_asks_amount_first | ptp.amount | 2750 | None |
 | p19_asks_amount_first | ptp.date | 2026-12-29 | None |
-| p25_hindi_number_words | ptp.date | 2027-01-05 | 2027-01-03 |
+| p22_ptp_today_upi | disposition | ptp | no_resolution |
+| p22_ptp_today_upi | ptp.amount | 4500 | None |
+| p22_ptp_today_upi | ptp.date | 2026-12-28 | None |
+| p25_hindi_number_words | ptp.date | 2027-01-05 | 2026-12-30 |
 | p27_next_monday | ptp.date | 2027-01-04 | 2027-01-08 |
 
 ### Quality notes (1, not blocking)

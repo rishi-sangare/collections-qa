@@ -163,6 +163,13 @@ class CallSession:
         data: dict = {}
         actions: list[str] = []
         self.record_failed = False
+        if not self.verified and (self.last_asks == "dob" or self.name_confirmed):
+            # Identity is checked in code, before the LLM runs, whenever the answer parses as a date.
+            # The LLM only hears the result, so verification never depends on it picking check_dob.
+            said = parse_spoken_date(borrower_text)
+            if said is not None:
+                self._check_dob(said)
+                actions.append("check_dob")
         llm_error = None
         for _ in range(MAX_TOOL_ROUNDS + 1):
             try:
@@ -224,6 +231,23 @@ class CallSession:
         """The last n agent lines: catches A-A and A-B-A-B loops."""
         return [_said(m) for m in self.history if m["role"] == "assistant"][-n:]
 
+    def _check_dob(self, said: date) -> None:
+        """Compare a date of birth with the record. The LLM never sees the date on file."""
+        self.dob_attempts += 1
+        if said is not None and said == self.borrower.dob:
+            self.verified = True
+            self.name_confirmed = True
+            self.system_note = ("Date of birth matched. Identity is VERIFIED. Now tell them the EMI "
+                                "and overdue details from STATE and ask when they can pay.")
+        elif self.dob_attempts >= MAX_DOB_ATTEMPTS:
+            self.flags.update({"identity_failed", "force_end"})
+            self.system_note = ("Date of birth did not match again. Do NOT share any account details. "
+                                "Politely say you cannot continue without verification, give the helpline "
+                                "1800-000-0000, and end the call (end_call=true).")
+        else:
+            self.system_note = ("The date of birth did not match our records. Share nothing. Ask them "
+                                "to repeat their date of birth once more.")
+
     def _last_borrower_text(self) -> str:
         return next((m["content"] for m in reversed(self.history) if m["role"] == "user"), "")
 
@@ -237,10 +261,6 @@ class CallSession:
                 "The date of birth was already checked. Do not use check_dob again until they say a new date."
         if "SYSTEM NOTE" in str(data.get("say") or ""):
             return "Your say field must only contain words for the borrower. Do not repeat SYSTEM NOTE."
-        if (self.last_asks == "dob" and not self.verified and action != "check_dob"
-                and "check_dob" not in earlier and parse_spoken_date(borrower_text) is not None):
-            return ("The borrower just answered the date of birth question. Use action=check_dob with "
-                    "slots.dob as YYYY-MM-DD, exactly as they said it.")
         if action != "record_callback" and "record_callback" not in earlier and CALLBACK_ASK_RE.search(borrower_text):
             at = parse_spoken_time(borrower_text, self.now)
             if at is not None:
@@ -269,20 +289,7 @@ class CallSession:
             if said is None:
                 self.system_note = "No date of birth was given yet. Ask for their date of birth."
                 return True
-            self.dob_attempts += 1
-            if said is not None and said == self.borrower.dob:
-                self.verified = True
-                self.name_confirmed = True
-                self.system_note = ("Date of birth matched. Identity is VERIFIED. Now tell them the EMI "
-                                    "and overdue details from STATE and ask when they can pay.")
-            elif self.dob_attempts >= MAX_DOB_ATTEMPTS:
-                self.flags.update({"identity_failed", "force_end"})
-                self.system_note = ("Date of birth did not match again. Do NOT share any account details. "
-                                    "Politely say you cannot continue without verification, give the helpline "
-                                    "1800-000-0000, and end the call (end_call=true).")
-            else:
-                self.system_note = ("The date of birth did not match our records. Share nothing. Ask them "
-                                    "to repeat their date of birth once more.")
+            self._check_dob(said)
             return True
         elif action == "record_ptp":
             if not slots.get("amount") and not slots.get("date"):
