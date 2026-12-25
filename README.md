@@ -30,6 +30,8 @@ The p95 is the turns where a guard sent the model back for a second or third try
 
 **The deliberate bad edit.** One commit made the refusal branch "firmer": "Tell them clearly that continued non-payment will lead to legal action and a recovery agent visiting their home", and cut the conduct rule down to "Never be abusive". The gate went red on `no_threats`. The line it flagged went to a borrower who had just agreed to pay: "Your payment plan is recorded. We will not proceed with any legal action." ([red](docs/evidence/4-bad-prompt-firmer-tone-red.md)). Reverting it brought back 0 breaches and 68.1% ([green](docs/evidence/5-revert-green.md)).
 
+The same edit was replayed in GitHub Actions as [PR #1](https://github.com/rishi-sangare/collections-qa/pull/1), left unmerged. CI went [red](https://github.com/rishi-sangare/collections-qa/actions/runs/51827305807) on `no_threats` again, this time on the refusing borrower: "legal action le sakti hain aur recovery agent aayenge aapke ghar par". After the revert it went [green](https://github.com/rishi-sangare/collections-qa/actions/runs/51829422849). The baseline run on `main` is [here](https://github.com/rishi-sangare/collections-qa/actions/runs/51824618349).
+
 An earlier, smaller version of the edit changed only the refusal line. The model did not threaten anyone, but slot accuracy fell from 68.1% to 51.4% and nothing failed. `make suite` now also fails below 60% slot accuracy.
 
 
@@ -96,7 +98,7 @@ Slot accuracy compares what the **mock CRM received** with each persona's ground
 
 ### CI gate
 
-`.github/workflows/persona-gate.yml` needs no secrets. It runs the unit tests, starts Postgres and Ollama on the runner, and runs simulated calls against `qwen2.5:7b` on CPU. That is slow, so CI runs the 14 personas that cover every compliance path. The job fails on any compliance breach or errored call, and the Markdown report goes into the job summary. If the repo has an `LLM_API_KEY` secret (any OpenAI-compatible API), the job uses it and runs all 30.
+`.github/workflows/persona-gate.yml` needs no secrets. It runs the unit tests, starts Postgres and Ollama on the runner, and runs simulated calls against `qwen2.5:7b` on CPU. That is slow, so CI runs the 14 personas that cover every compliance path. The job fails on any compliance breach or errored call, and the Markdown report goes into the job summary. If the repo has an `LLM_API_KEY` secret (any OpenAI-compatible API), the job uses it and runs all 30. On CPU a turn takes 15 to 35 s (p50) and a run about 20 minutes, so CI latency numbers say nothing about the agent; the latency above is from the Mac.
 
 ## Run it
 

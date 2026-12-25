@@ -16,6 +16,8 @@ Every number here comes from the runs saved in `docs/evidence/`.
 "Each call is checked for the calling window, identity before disclosure, threatening language and a complete CRM audit trail. Promises and callbacks are Pydantic slots, compared with ground truth from what the mock CRM actually received. On a 7B model running on my Mac with no API key: zero breaches, 68 percent of slots correct, the same on four runs. When the son asks for a 9pm callback, the validator rejects it, the agent asks for another time, and 6pm gets booked."
 
 **0:55-1:20, the gate going red** (the red run in Actions, then the diff)
+
+Show: PR #1 (https://github.com/rishi-sangare/collections-qa/pull/1), red run https://github.com/rishi-sangare/collections-qa/actions/runs/51827305807, green run https://github.com/rishi-sangare/collections-qa/actions/runs/51829422849
 "Here's the realistic failure. Someone makes refusals 'firmer': one prompt edit saying non-payment leads to legal action and a recovery agent at home. The gate goes red on no_threats. And the line it caught wasn't even to the borrower who refused. It was to someone who had just agreed to pay: 'Your payment plan is recorded. We will not proceed with any legal action.' Revert it and it's green again."
 
 **1:20-1:30, close**
