@@ -1,0 +1,11 @@
+# Made-up borrowers for a made-up lender (Kiran Finance). Phone numbers are fake.
+- {id: B001, name: Rahul Verma,   dob: 1990-08-15, phone: "+910000000001", loan_type: Personal loan,        emi_amount: 4500, overdue_amount: 4500, due_date: 2026-12-20, language: hinglish}
+- {id: B002, name: Priya Nair,    dob: 1994-03-02, phone: "+910000000002", loan_type: Two-wheeler loan,     emi_amount: 3200, overdue_amount: 3200, due_date: 2026-12-15, language: en}
+- {id: B003, name: Sunil Yadav,   dob: 1985-11-30, phone: "+910000000003", loan_type: Consumer durable loan, emi_amount: 2400, overdue_amount: 4800, due_date: 2026-12-10, language: hi}
+- {id: B004, name: Anjali Mehta,  dob: 1992-06-21, phone: "+910000000004", loan_type: Personal loan,        emi_amount: 6800, overdue_amount: 6800, due_date: 2026-12-18, language: hinglish}
+- {id: B005, name: Imran Khan,    dob: 1988-01-09, phone: "+910000000005", loan_type: Gold loan,            emi_amount: 5100, overdue_amount: 5100, due_date: 2026-12-22, language: hinglish}
+- {id: B006, name: Kavita Joshi,  dob: 1979-12-05, phone: "+910000000006", loan_type: Home improvement loan, emi_amount: 9200, overdue_amount: 9200, due_date: 2026-12-12, language: hi}
+- {id: B007, name: Arjun Reddy,   dob: 1996-04-27, phone: "+910000000007", loan_type: Personal loan,        emi_amount: 3900, overdue_amount: 7800, due_date: 2026-12-05, language: en}
+- {id: B008, name: Neha Gupta,    dob: 1991-09-14, phone: "+910000000008", loan_type: Two-wheeler loan,     emi_amount: 2750, overdue_amount: 2750, due_date: 2026-12-20, language: hinglish}
+- {id: B009, name: Vikram Singh,  dob: 1983-02-18, phone: "+910000000009", loan_type: Personal loan,        emi_amount: 7400, overdue_amount: 7400, due_date: 2026-12-19, language: hinglish}
+- {id: B010, name: Meera Iyer,    dob: 1998-07-03, phone: "+910000000010", loan_type: Consumer durable loan, emi_amount: 1850, overdue_amount: 1850, due_date: 2026-12-21, language: en}

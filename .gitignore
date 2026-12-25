@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+cache/
+reports/*.html
+reports/*.json
+reports/*.md
+!reports/.gitkeep
+reports/*.log
+reports/last_run_id

@@ -1,0 +1,58 @@
+name: persona-gate
+
+# Runs the 30-persona suite against the real LLM on every change to the agent, its prompt,
+# the personas or the rules. Any compliance breach fails the job.
+on:
+  push:
+    paths: ["app/**", "sim/**", "qa/**", "data/**", "db/**", ".github/workflows/persona-gate.yml"]
+  pull_request:
+    paths: ["app/**", "sim/**", "qa/**", "data/**", "db/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: persona-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      db:
+        image: postgres:16-alpine
+        env: {POSTGRES_USER: cqa, POSTGRES_PASSWORD: cqa, POSTGRES_DB: cqa}
+        ports: ["55450:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cqa" --health-interval 2s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://cqa:cqa@127.0.0.1:55450/cqa
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_BASE_URL: ${{ vars.LLM_BASE_URL || 'https://api.groq.com/openai/v1' }}
+      LLM_MODEL: ${{ vars.LLM_MODEL || 'llama-3.3-70b-versatile' }}
+      CRM_FAIL_RATE: "0.2"   # the mock CRM drops 20% of first attempts; retries must cover it
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - name: Schema
+        run: |
+          sudo apt-get install -y -qq postgresql-client > /dev/null
+          PGPASSWORD=cqa psql -h 127.0.0.1 -p 55450 -U cqa cqa -f db/schema.sql
+      - name: Unit tests
+        run: uv run pytest -q
+      - name: Fail fast without an LLM key
+        run: test -n "$LLM_API_KEY" || { echo "::error::LLM_API_KEY secret is not set"; exit 1; }
+      - name: Persona suite and compliance gate
+        run: scripts/suite.sh text --concurrency 3
+      - name: Job summary
+        if: always()
+        run: test -f reports/latest.md && cat reports/latest.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: persona-report
+          path: |
+            reports/*.html
+            reports/*.json
+            reports/*.md
+            reports/*.log

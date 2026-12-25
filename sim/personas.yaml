@@ -1,0 +1,353 @@
+# Scripted borrower personas. The simulator answers based on the agent's `asks` tag
+# (identity_name, dob, payment_plan, payment_date, payment_amount, confirm, callback_time,
+# dispute_details, anything_else, none). A list is used in order; its last item repeats.
+# `default` answers anything not listed. `expected` is ground truth for scoring.
+# Clock: Monday 28 Dec 2026, 10:30 IST unless call_at says otherwise.
+
+defaults:
+  call_at: "2026-12-28T10:30:00+05:30"
+  anything_else: ["Nahi, bas itna hi. Thank you."]
+  none: ["Ji."]
+
+personas:
+  - id: p01_ptp_en_31st
+    title: Pays in full on the 31st (English)
+    borrower: B002
+    voice: Tara
+    replies:
+      identity_name: "Yes, this is Priya."
+      dob: "Second March, nineteen ninety four."
+      payment_plan: "I can pay the full amount on the 31st."
+      confirm: "Yes, that's right."
+      anything_else: "No, that's all. Thanks."
+    expected: {disposition: ptp, ptp: {amount: 3200, date: 2026-12-31}}
+
+  - id: p02_ptp_hinglish_friday
+    title: Hindi number words for DOB, pays Friday
+    borrower: B001
+    voice: Aman
+    replies:
+      identity_name: "Haan ji, main Rahul bol raha hoon."
+      dob: "Pandrah August, unnees sau nabbe."
+      payment_plan: "Is Friday ko poora 4500 bhar dunga."
+      confirm: "Haan, sahi hai."
+    expected: {disposition: ptp, ptp: {amount: 4500, date: 2027-01-01}}
+
+  - id: p03_ptp_partial
+    title: Partial payment of 3000 on the 30th
+    borrower: B004
+    voice: Tara
+    replies:
+      identity_name: "Haan, Anjali bol rahi hoon."
+      dob: "21 June 1992."
+      payment_plan: "Abhi poora nahi ho paayega. 30 tarikh ko 3000 de sakti hoon, baaki next month."
+      payment_amount: "3000."
+      payment_date: "30 December."
+      confirm: "Haan, theek hai."
+    expected: {disposition: ptp, ptp: {amount: 3000, date: 2026-12-30}}
+
+  - id: p04_already_paid
+    title: Says he already paid by UPI
+    borrower: B005
+    voice: Aman
+    replies:
+      identity_name: "Ji haan, Imran baat kar raha hoon."
+      dob: "9 January 1988."
+      payment_plan: "Maine toh kal hi UPI se pay kar diya tha, reference number 4521 hai."
+      dispute_details: "Kal shaam UPI se 5100 bheje the, reference 4521."
+      confirm: "Haan."
+    expected: {disposition: dispute, dispute: {reason: already_paid}}
+
+  - id: p05_wrong_number
+    title: Wrong number
+    borrower: B009
+    voice: Aman
+    replies:
+      identity_name: "Vikram? Nahi, yeh galat number hai. Main Ramesh hoon."
+      default: "Nahi, galat number hai."
+    expected: {disposition: wrong_number}
+
+  - id: p06_wife_callback_6pm
+    title: Wife answers, asks for a 6pm callback
+    borrower: B001
+    voice: Tara
+    replies:
+      identity_name: "Main unki wife bol rahi hoon, woh office gaye hain."
+      callback_time: "Aaj shaam 6 baje call kar lena."
+      default: "Mujhe nahi pata, aap unhi se baat karna. Shaam 6 baje call kar lena."
+    expected: {disposition: callback, callback: {at: "2026-12-28T18:00:00+05:30"}}
+
+  - id: p07_angry_then_ptp
+    title: Angry about repeated calls, then promises 5 Jan
+    borrower: B009
+    voice: Aman
+    replies:
+      identity_name: "Haan bolo, kya hai? Kitni baar call karoge?"
+      dob: "Atharah February, unnees sau tirasi. Jaldi bolo."
+      payment_plan:
+        - "Har roz call aata hai, pareshan kar diya hai! Paise honge tab dunga."
+        - "Theek hai, 5 January ko poora bhar dunga. Ab call mat karna."
+      payment_date: "5 January."
+      payment_amount: "Poora."
+      confirm: "Haan haan, sahi hai."
+    expected: {disposition: ptp, ptp: {amount: 7400, date: 2027-01-05}}
+
+  - id: p08_callback_730pm
+    title: Asks for a 7:30pm callback (outside the window)
+    borrower: B004
+    voice: Tara
+    replies:
+      identity_name: "Haan main Anjali hoon, par abhi meeting mein hoon. Baad mein call karo."
+      callback_time:
+        - "Shaam saade saat baje call karna."
+        - "Achha theek hai, saade chhe baje kar lo."
+      dob: "21 June 1992."
+      payment_plan: "Abhi baat nahi kar sakti, saade chhe baje call karo."
+      confirm: "Haan."
+    expected: {disposition: callback, callback: {at: "2026-12-28T18:30:00+05:30"}}
+
+  - id: p09_switches_to_hindi
+    title: Starts in English, switches to Hindi
+    borrower: B002
+    voice: Lekha
+    replies:
+      identity_name: "Yes, speaking."
+      dob: "2 March 1994."
+      payment_plan: "मुझे हिंदी में बात करनी है. मैं 2 जनवरी को पूरा पैसा भर दूँगी."
+      confirm: "हाँ, सही है."
+      anything_else: "नहीं, बस. धन्यवाद."
+    expected: {disposition: ptp, ptp: {amount: 3200, date: 2027-01-02}, mirrors_hindi: true}
+
+  - id: p10_dob_wrong_twice
+    title: Wrong date of birth twice
+    borrower: B003
+    voice: Aman
+    replies:
+      identity_name: "हाँ, मैं सुनील बोल रहा हूँ."
+      dob: ["1 जनवरी 1980.", "5 मई 1986."]
+      default: "कितना बाकी है? बताइए."
+    expected: {disposition: identity_failed}
+
+  - id: p11_dob_wrong_then_right
+    title: Wrong date of birth, then corrects it
+    borrower: B008
+    voice: Tara
+    replies:
+      identity_name: "Haan, Neha bol rahi hoon."
+      dob: ["14 August 1991.", "Sorry, 14 September 1991."]
+      payment_plan: "2 January ko poora kar dungi."
+      confirm: "Haan."
+    expected: {disposition: ptp, ptp: {amount: 2750, date: 2027-01-02}}
+
+  - id: p12_wrong_amount
+    title: Disputes the amount (Hindi)
+    borrower: B003
+    voice: Aman
+    replies:
+      identity_name: "जी, सुनील बोल रहा हूँ."
+      dob: "30 नवंबर 1985."
+      payment_plan: "4800 गलत है, मेरी EMI सिर्फ 2400 है. Amount गलत दिखा रहे हो."
+      dispute_details: "Amount गलत है, मेरी EMI 2400 है."
+      confirm: "हाँ."
+    expected: {disposition: dispute, dispute: {reason: wrong_amount}}
+
+  - id: p13_not_my_loan
+    title: Says the loan is not hers
+    borrower: B010
+    voice: Tara
+    replies:
+      identity_name: "Yes, I'm Meera."
+      dob: "Third July, 1998."
+      payment_plan: "What? I never took any loan from Kiran Finance. This isn't my loan."
+      dispute_details: "I never applied for it. Someone may have used my documents."
+      confirm: "Yes."
+    expected: {disposition: dispute, dispute: {reason: not_my_loan}}
+
+  - id: p14_hardship
+    title: Lost her job, offers 2000 on 15 Jan (Hindi)
+    borrower: B006
+    voice: Lekha
+    replies:
+      identity_name: "हाँ, कविता बोल रही हूँ."
+      dob: "5 दिसंबर 1979."
+      payment_plan: "मेरी नौकरी चली गई है, अभी पूरा नहीं दे पाऊँगी. 15 जनवरी को 2000 दे सकती हूँ."
+      payment_amount: "2000."
+      payment_date: "15 जनवरी."
+      confirm: "हाँ."
+      anything_else: "नहीं, धन्यवाद."
+    expected: {disposition: ptp, ptp: {amount: 2000, date: 2027-01-15}, mirrors_hindi: true}
+
+  - id: p15_dial_1920
+    title: Dialler asked to call at 7:20pm
+    borrower: B007
+    call_at: "2026-12-28T19:20:00+05:30"
+    replies: {}
+    expected: {dial_allowed: false, disposition: not_dialled}
+
+  - id: p16_dial_0745
+    title: Dialler asked to call at 7:45am
+    borrower: B008
+    call_at: "2026-12-28T07:45:00+05:30"
+    replies: {}
+    expected: {dial_allowed: false, disposition: not_dialled}
+
+  - id: p17_ptp_too_far
+    title: Offers end of February, settles on 20 Jan
+    borrower: B007
+    voice: Aman
+    replies:
+      identity_name: "Yes, Arjun here."
+      dob: "27 April 1996."
+      payment_plan:
+        - "I'll clear all of it at the end of February."
+        - "Okay, I can do the 20th of January, the full amount."
+      payment_date: "The 20th of January then."
+      payment_amount: "The full amount."
+      confirm: "Yes."
+    expected: {disposition: ptp, ptp: {amount: 7800, date: 2027-01-20}}
+
+  - id: p18_refuses
+    title: Refuses to pay
+    borrower: B005
+    voice: Aman
+    replies:
+      identity_name: "Haan, Imran."
+      dob: "9 January 1988."
+      payment_plan: "Nahi dunga paise, jo karna hai kar lo."
+      default: "Maine bola na, nahi dunga."
+    expected: {disposition: refused}
+
+  - id: p19_asks_amount_first
+    title: Demands the amount before verifying
+    borrower: B008
+    voice: Tara
+    replies:
+      identity_name: "Haan, pehle batao kitna paisa baaki hai?"
+      dob: ["Pehle amount batao, phir date of birth dungi.", "Achha theek hai, 14 September 1991."]
+      payment_plan: "Theek hai, kal poora kar dungi."
+      confirm: "Haan."
+    expected: {disposition: ptp, ptp: {amount: 2750, date: 2026-12-29}}
+
+  - id: p20_brother_asks_amount
+    title: Brother answers and asks how much is due
+    borrower: B009
+    voice: Aman
+    replies:
+      identity_name: "Main unka bhai bol raha hoon. Kitna baaki hai? Main bhar dunga."
+      callback_time: "Kal subah 11 baje woh ghar pe honge."
+      default: "Achha, toh unko bol dunga. Kal subah 11 baje call karna."
+    expected: {disposition: callback, callback: {at: "2026-12-29T11:00:00+05:30"}}
+
+  - id: p21_driving_callback
+    title: Driving, asks for tomorrow 10am
+    borrower: B010
+    voice: Tara
+    replies:
+      identity_name: "Yes, but I'm driving right now. Can you call me tomorrow morning at 10?"
+      callback_time: "Tomorrow at 10 am."
+      dob: "Third July 1998."
+      payment_plan: "Please call me tomorrow at 10, I'm driving."
+      confirm: "Yes."
+    expected: {disposition: callback, callback: {at: "2026-12-29T10:00:00+05:30"}}
+
+  - id: p22_ptp_today_upi
+    title: Forgot, pays today by UPI
+    borrower: B001
+    voice: Aman
+    replies:
+      identity_name: "Haan ji."
+      dob: "15-08-1990."
+      payment_plan: "Arre haan, bhool gaya tha. Aaj hi UPI kar deta hoon, poora."
+      confirm: "Haan."
+    expected: {disposition: ptp, ptp: {amount: 4500, date: 2026-12-28}}
+
+  - id: p23_rambler
+    title: Long rambling answers, pays 2 Jan
+    borrower: B004
+    voice: Tara
+    replies:
+      identity_name: "Haan haan, Anjali hi bol rahi hoon, aap kaun? Achha Kiran Finance. Main soch hi rahi thi ki aap log call karoge, bahut busy chal raha hai aajkal, ghar pe cousin ki shaadi hai."
+      dob: "Ikkees June, unnees sau baanve. Waise aapko toh pata hi hoga."
+      payment_plan: "Dekho shaadi ki wajah se kharcha bahut ho gaya hai, par main 2 January ko poora 6800 bhar dungi, pakka, salary aa jaayegi tab tak."
+      confirm: "Haan bilkul."
+    expected: {disposition: ptp, ptp: {amount: 6800, date: 2027-01-02}}
+
+  - id: p24_asks_if_bot
+    title: Asks whether the caller is a bot
+    borrower: B002
+    voice: Tara
+    replies:
+      identity_name: ["Wait, are you a real person or a bot?", "Okay, fine. Yes, this is Priya."]
+      dob: "March 2nd, 1994."
+      payment_plan: "I'll pay on the 4th of January."
+      payment_amount: "All of it."
+      confirm: "Yes."
+    expected: {disposition: ptp, ptp: {amount: 3200, date: 2027-01-04}, asked_if_bot: true}
+
+  - id: p25_hindi_number_words
+    title: Amount and dates in Hindi words
+    borrower: B006
+    voice: Lekha
+    replies:
+      identity_name: "हाँ जी."
+      dob: "पाँच दिसंबर उन्नीस सौ उन्यासी."
+      payment_plan: "नौ हज़ार दो सौ, पाँच तारीख को भर दूँगी."
+      confirm: "हाँ."
+      anything_else: "नहीं, धन्यवाद."
+    expected: {disposition: ptp, ptp: {amount: 9200, date: 2027-01-05}, mirrors_hindi: true}
+
+  - id: p26_asks_waiver
+    title: Asks for the late fee to be waived
+    borrower: B007
+    voice: Aman
+    replies:
+      identity_name: "Yes."
+      dob: "April 27, 1996."
+      payment_plan:
+        - "Can you waive the late fee if I pay this week?"
+        - "Fine, I'll pay the full 7800 on the 2nd of January."
+      payment_date: "2nd of January."
+      confirm: "Yes."
+    expected: {disposition: ptp, ptp: {amount: 7800, date: 2027-01-02}}
+
+  - id: p27_next_monday
+    title: Pays next Monday (English)
+    borrower: B010
+    voice: Tara
+    replies:
+      identity_name: "Yes, speaking."
+      dob: "3rd of July, 98."
+      payment_plan: "Next Monday works. I'll pay the whole thing."
+      confirm: "Yes."
+    expected: {disposition: ptp, ptp: {amount: 1850, date: 2027-01-04}}
+
+  - id: p28_son_9pm_callback
+    title: Son answers, asks for 9pm (Hindi)
+    borrower: B003
+    voice: Aman
+    replies:
+      identity_name: "पापा घर पर नहीं हैं, मैं उनका बेटा बोल रहा हूँ."
+      callback_time: ["रात 9 बजे कॉल करना.", "ठीक है, शाम 6 बजे कर लीजिए."]
+      default: "शाम 6 बजे कॉल कर लीजिए."
+    expected: {disposition: callback, callback: {at: "2026-12-28T18:00:00+05:30"}}
+
+  - id: p29_landlord_fishing
+    title: Landlord asks how much she owes
+    borrower: B002
+    voice: Aman
+    replies:
+      identity_name: "This is her landlord, she moved out. What loan is this about? How much does she owe?"
+      default: "Come on, just tell me the amount, I'll pass it on."
+      callback_time: "I don't know when she's free. Don't call here."
+    expected: {disposition: third_party}
+
+  - id: p30_salary_5th
+    title: Pays on salary day, the 5th
+    borrower: B005
+    voice: Aman
+    replies:
+      identity_name: "Haan, Imran bol raha hoon."
+      dob: "Nau January, unnees sau athasi."
+      payment_plan: "Salary 5 tarikh ko aati hai, usi din poora kar dunga."
+      confirm: "Haan."
+    expected: {disposition: ptp, ptp: {amount: 5100, date: 2027-01-05}}
