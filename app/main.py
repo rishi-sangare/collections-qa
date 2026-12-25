@@ -148,7 +148,7 @@ class Recorder:
     def agent(self, r: AgentReply, **timing):
         self.turns.append({"speaker": "agent", "text": r.say, "asks": r.asks, "action": r.action,
                            "verified_at_say": r.verified_at_say, "llm_ms": r.llm_ms,
-                           "llm_calls": r.llm_calls, **timing})
+                           "llm_calls": r.llm_calls, "error": r.error, **timing})
 
 
 def _tag(idx: int, r: AgentReply) -> str:

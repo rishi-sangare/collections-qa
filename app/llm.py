@@ -1,17 +1,38 @@
-"""OpenAI-compatible chat client (Groq by default) with JSON output, timeouts and 429 backoff."""
+"""OpenAI-compatible chat client with JSON output, timeouts and 429 backoff.
+
+Works with hosted APIs (Groq and similar, key required) and with keyless local servers
+(mlx_lm.server on a Mac, Ollama on a CI runner)."""
 import asyncio
 import json
+import logging
 import time
 from dataclasses import dataclass
 from typing import Protocol
 
 import httpx
 
+log = logging.getLogger("llm")
+
 from app.config import get_settings
 
 
 class LLMError(RuntimeError):
     pass
+
+
+def parse_json_object(content: str) -> dict:
+    """Parse the model's reply. Small local models sometimes wrap JSON in code fences or add a
+    sentence around it, so fall back to the outermost {...} span."""
+    try:
+        data = json.loads(content)
+    except json.JSONDecodeError:
+        start, end = content.find("{"), content.rfind("}")
+        if start < 0 or end <= start:
+            raise
+        data = json.loads(content[start:end + 1])
+    if not isinstance(data, dict):
+        raise json.JSONDecodeError("not an object", content, 0)
+    return data
 
 
 @dataclass
@@ -39,8 +60,6 @@ class OpenAICompatLLM:
         self._client = httpx.AsyncClient(timeout=self.timeout_s)
 
     async def complete_json(self, messages: list[dict]) -> LLMResult:
-        if not self._key:
-            raise LLMError("LLM_API_KEY is not set")
         body = {
             "model": self.model,
             "messages": messages,
@@ -49,9 +68,9 @@ class OpenAICompatLLM:
             "max_tokens": 300,
             "response_format": {"type": "json_object"},
         }
-        headers = {"Authorization": f"Bearer {self._key}"}
+        headers = {"Authorization": f"Bearer {self._key}"} if self._key else {}
         last = ""
-        for attempt in range(6):
+        for attempt in range(10):
             t0 = time.perf_counter()
             try:
                 r = await self._client.post(f"{self.base_url}/chat/completions", json=body, headers=headers)
@@ -65,14 +84,23 @@ class OpenAICompatLLM:
                 wait = float(r.headers.get("retry-after", 0) or 0) or 2.0 * (attempt + 1)
                 await asyncio.sleep(min(wait, 30))
                 continue
+            if r.status_code in (401, 403) and not self._key:
+                raise LLMError(f"http {r.status_code}: this endpoint needs LLM_API_KEY")
             if r.status_code != 200:
                 raise LLMError(f"http {r.status_code}: {r.text[:200]}")
             payload = r.json()
             content = payload["choices"][0]["message"]["content"]
             try:
-                data = json.loads(content)
+                data = parse_json_object(content or "")
             except json.JSONDecodeError:
-                last = "bad json"
+                last = f"bad json: {(content or '')[:160]!r}"
+                log.warning("LLM returned non-JSON (attempt %d): %r", attempt + 1, (content or "")[:300])
+                if attempt >= 2:
+                    raise LLMError(f"gave up after retries ({last})")
+                # same input at temperature 0 gives the same output, so ask again differently
+                body = {**body, "temperature": 0.4, "seed": 7 + attempt + 1,
+                        "messages": messages + [{"role": "user", "content":
+                                                 "Format error: reply again with only the JSON object."}]}
                 continue
             usage = payload.get("usage") or {}
             return LLMResult(data, ms, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0))

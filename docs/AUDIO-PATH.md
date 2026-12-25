@@ -1,5 +1,8 @@
 # How audio moves through a call
 
+Status: built, not yet measured in this repo. Every number in the README comes from the text
+channel. An audio run needs Deepgram and ElevenLabs keys in `.env`.
+
 ```
 borrower's phone
    │  PSTN / mobile network
@@ -31,8 +34,8 @@ For every agent turn the server records:
 
 The persona simulator also measures, from its side of the socket, the gap between the last
 speech frame it sent and the first agent audio frame it received (`sim_mouth_to_ear`).
-Neither number includes the phone network's own delay, which on a real call adds roughly
-100-300 ms in each direction.
+Neither number includes the phone network's own delay, which a real call adds on top and
+which is not measured here.
 
 ## The persona simulator over audio
 

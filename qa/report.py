@@ -28,6 +28,7 @@ def render_md(s: dict) -> str:
         f"- Turn latency p50 / p95: **{_ms(lat['turn']['p50'])} / {_ms(lat['turn']['p95'])}** (n={lat['turn']['n']})",
         f"- LLM time per turn p50 / p95: {_ms(lat['llm']['p50'])} / {_ms(lat['llm']['p95'])},"
         f" {lat['llm_calls_per_turn']} LLM calls per turn",
+        f"- LLM failures recovered in-call (agent asked the borrower to repeat): {len(s.get('llm_recovered_turns', []))}",
     ]
     if lat["sim_mouth_to_ear"]["n"]:
         lines.append(f"- Simulator mouth-to-ear p50 / p95: {_ms(lat['sim_mouth_to_ear']['p50'])} / "

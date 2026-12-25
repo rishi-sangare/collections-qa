@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS turns (
     tts_first_ms   INT,                       -- text ready -> first audio byte
     turn_ms        INT,                       -- borrower done -> first agent audio (or text)
     tts_cached     BOOLEAN,
+    error          TEXT,                      -- LLM failure on this turn (agent asked to repeat)
     PRIMARY KEY (call_id, idx)
 );
 

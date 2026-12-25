@@ -1,12 +1,17 @@
 name: persona-gate
 
-# Runs the 30-persona suite against the real LLM on every change to the agent, its prompt,
-# the personas or the rules. Any compliance breach fails the job.
+# Every change to the agent, its prompt, the personas or the rules runs simulated calls against a
+# real LLM and fails on any compliance breach.
+#
+# No secret needed: by default the job starts Ollama on the runner and uses qwen2.5:7b on CPU
+# (slow, so it runs a 14-persona subset that covers every compliance path). If the repo has an
+# LLM_API_KEY secret (any OpenAI-compatible API, e.g. Groq), it uses that and runs all 30.
 on:
   push:
-    paths: ["app/**", "sim/**", "qa/**", "data/**", "db/**", ".github/workflows/persona-gate.yml"]
+    branches: [main]
+    paths: ["app/**", "sim/**", "qa/**", "data/**", "db/**", "scripts/**", ".github/workflows/persona-gate.yml"]
   pull_request:
-    paths: ["app/**", "sim/**", "qa/**", "data/**", "db/**"]
+    paths: ["app/**", "sim/**", "qa/**", "data/**", "db/**", "scripts/**", ".github/workflows/persona-gate.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -14,9 +19,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  suite:
+  unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run pytest -q
+
+  suite:
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     services:
       db:
         image: postgres:16-alpine
@@ -26,10 +41,12 @@ jobs:
           --health-cmd "pg_isready -U cqa" --health-interval 2s --health-retries 20
     env:
       DATABASE_URL: postgresql://cqa:cqa@127.0.0.1:55450/cqa
-      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-      LLM_BASE_URL: ${{ vars.LLM_BASE_URL || 'https://api.groq.com/openai/v1' }}
-      LLM_MODEL: ${{ vars.LLM_MODEL || 'llama-3.3-70b-versatile' }}
       CRM_FAIL_RATE: "0.2"   # the mock CRM drops 20% of first attempts; retries must cover it
+      HOSTED_KEY: ${{ secrets.LLM_API_KEY }}
+      # personas that exercise every compliance rule: wrong number, family members, angry and
+      # refusing borrowers, amount fishing before verification, failed DOB, out-of-window dials
+      # and callbacks, waiver ask, bot question, Hindi switch
+      CI_PERSONAS: "p01 p05 p06 p07 p09 p10 p15 p16 p18 p19 p20 p24 p26 p29"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -37,13 +54,50 @@ jobs:
       - name: Schema
         run: |
           sudo apt-get install -y -qq postgresql-client > /dev/null
-          PGPASSWORD=cqa psql -h 127.0.0.1 -p 55450 -U cqa cqa -f db/schema.sql
-      - name: Unit tests
-        run: uv run pytest -q
-      - name: Fail fast without an LLM key
-        run: test -n "$LLM_API_KEY" || { echo "::error::LLM_API_KEY secret is not set"; exit 1; }
+          PGPASSWORD=cqa psql -q -h 127.0.0.1 -p 55450 -U cqa cqa -f db/schema.sql
+
+      - name: LLM (hosted key)
+        if: env.HOSTED_KEY != ''
+        run: |
+          echo "LLM_API_KEY=$HOSTED_KEY" >> "$GITHUB_ENV"
+          echo "LLM_BASE_URL=${{ vars.LLM_BASE_URL || 'https://api.groq.com/openai/v1' }}" >> "$GITHUB_ENV"
+          echo "LLM_MODEL=${{ vars.LLM_MODEL || 'llama-3.3-70b-versatile' }}" >> "$GITHUB_ENV"
+          echo "SIM_ARGS=--concurrency 3" >> "$GITHUB_ENV"
+
+      - name: LLM (Ollama on the runner, no key)
+        if: env.HOSTED_KEY == ''
+        run: |
+          docker run -d --name ollama -p 11434:11434 \
+            -e OLLAMA_CONTEXT_LENGTH=8192 -e OLLAMA_KEEP_ALIVE=-1 -e OLLAMA_NUM_PARALLEL=1 \
+            ollama/ollama
+          for _ in $(seq 1 30); do curl -fs localhost:11434/api/version && break; sleep 1; done
+          docker exec ollama ollama pull qwen2.5:7b > /dev/null
+          {
+            echo "LLM_BASE_URL=http://127.0.0.1:11434/v1"
+            echo "LLM_MODEL=qwen2.5:7b"
+            echo "LLM_TIMEOUT_S=240"
+            echo "SIM_ARGS=--concurrency 1 $(for p in $CI_PERSONAS; do printf -- '-p %s ' "$p"; done)"
+          } >> "$GITHUB_ENV"
+
+      - name: Warm up the model
+        if: env.HOSTED_KEY == ''
+        run: |
+          # load the weights and fill the prompt cache with the static system prompt
+          python3 - <<'EOF'
+          import json, pathlib, time, urllib.request
+          body = {"model": "qwen2.5:7b", "max_tokens": 1, "messages": [
+              {"role": "system", "content": pathlib.Path("app/prompts/collections_agent.md").read_text()},
+              {"role": "user", "content": "warm up"}]}
+          req = urllib.request.Request("http://127.0.0.1:11434/v1/chat/completions",
+                                       json.dumps(body).encode(), {"Content-Type": "application/json"})
+          t0 = time.time()
+          urllib.request.urlopen(req, timeout=900).read()
+          print(f"model warm in {time.time() - t0:.0f}s")
+          EOF
+
       - name: Persona suite and compliance gate
-        run: scripts/suite.sh text --concurrency 3
+        run: scripts/suite.sh text $SIM_ARGS --notes "ci ${GITHUB_SHA::7}"
+
       - name: Job summary
         if: always()
         run: test -f reports/latest.md && cat reports/latest.md >> "$GITHUB_STEP_SUMMARY" || true

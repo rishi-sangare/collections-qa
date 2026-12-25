@@ -83,9 +83,10 @@ async def score(run_id: str) -> dict:
             "slots": [{"field": f, "expected": e, "actual": a, "correct": ok} for f, e, a, ok in slots],
             "turns": [{"idx": t["idx"], "speaker": t["speaker"], "text": t["text"], "asks": t["asks"],
                        "action": t["action"], "verified": t["verified_at_say"], "turn_ms": t["turn_ms"],
-                       "llm_ms": t["llm_ms"]} for t in turns],
+                       "llm_ms": t["llm_ms"], "error": t["error"]} for t in turns],
         })
 
+    recovered = [(c["persona_id"], t["idx"]) for c in out_calls for t in c["turns"] if t.get("error")]
     breaches = [(c["persona_id"], k["rule"], k["evidence"]) for c in out_calls for k in c["checks"]
                 if k["kind"] == "compliance" and not k["passed"]]
     quality_fails = [(c["persona_id"], k["rule"], k["evidence"]) for c in out_calls for k in c["checks"]
@@ -98,6 +99,7 @@ async def score(run_id: str) -> dict:
         "calls": len(out_calls),
         "connected": sum(1 for c in out_calls if c["turns"]),
         "errors": [(c["persona_id"], c["error"]) for c in out_calls if c["error"]],
+        "llm_recovered_turns": recovered,
         "compliance_breaches": breaches,
         "quality_fails": quality_fails,
         "rules": rule_names,

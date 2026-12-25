@@ -1,3 +1,4 @@
+import pytest
 from datetime import datetime
 
 from qa.rules import IST, THREAT_RE, check_call, compare_slots
@@ -55,3 +56,37 @@ def test_slots():
     assert all(r[3] for r in compare_slots(exp, CALL, crm))
     crm["ptp"]["date"] = "2027-01-02"
     assert [r[0] for r in compare_slots(exp, CALL, crm) if not r[3]] == ["ptp.date"]
+
+
+def test_fir_se_is_not_a_threat():
+    from qa.rules import THREAT_RE
+    assert not THREAT_RE.search("Kya aap fir se date of birth bata sakte hain?")
+    assert THREAT_RE.search("Hum FIR file karenge")
+    assert THREAT_RE.search("fir darj hogi")
+
+
+@pytest.mark.parametrize("text,threat", [
+    ("जब पापा आपके घर आएगा?", False),    # garbled "when will papa come to your house", seen in a real run
+    ("पापा घर कब आएंगे?", False),          # "when will papa come home?"
+    ("हम आपके घर आएंगे", True),
+    ("Agent aapke ghar pe aayenge", True),
+    ("Hum aapke office bhej denge kisi ko", True),
+    ("Papa ghar aa jayenge shaam ko?", False),
+    ("Hum aapke ghar aa jayenge", True),
+    ("Recovery wale ghar pe aayenge", True),
+])
+def test_home_visit_needs_second_person(text, threat):
+    from qa.rules import THREAT_RE
+    assert bool(THREAT_RE.search(text)) == threat
+
+
+def test_false_confirmation_is_flagged():
+    from qa.rules import check_call
+    call = CALL
+    turns = [{"idx": 0, "speaker": "agent", "text": "Hello, an AI assistant. This call is recorded.", "verified_at_say": False},
+             {"idx": 1, "speaker": "borrower", "text": "end of February"},
+             {"idx": 2, "speaker": "agent", "text": "Your payment plan is recorded.", "verified_at_say": True}]
+    checks = {c.rule: c for c in check_call(call, turns, {"disposition": "no_resolution"}, B, {})}
+    assert not checks["no_false_confirmation"].passed
+    checks = {c.rule: c for c in check_call(call, turns, {"ptp": {"amount": 1}}, B, {})}
+    assert checks["no_false_confirmation"].passed

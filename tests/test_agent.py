@@ -60,3 +60,83 @@ async def test_ptp_recorded():
     r = await s.handle("haan")
     o = s.outcome()
     assert r.end_call and o.disposition.value == "ptp" and o.ptp.amount == 4500
+
+
+async def test_unverified_leak_is_rephrased_then_blocked():
+    s = session([
+        {"say": "Aapka EMI 4500 overdue hai.", "asks": "payment_plan", "action": "none"},
+        {"say": "Aapka loan pending hai.", "asks": "payment_plan", "action": "none"},
+        {"say": "Rs 4500 bharna hoga.", "asks": "payment_plan", "action": "none"},
+    ])
+    s.greeting()
+    r = await s.handle("kis baare mein call hai?")
+    assert "NOT VERIFIED" in s.llm.seen[1][0]["content"]
+    assert "4500" not in r.say and "loan" not in r.say.lower() and r.asks == "dob"
+
+
+async def test_spoken_dob_forces_check():
+    s = session([
+        {"say": "Dhanyavaad.", "asks": "dob", "action": "confirm_name"},
+        {"say": "Thank you.", "asks": "payment_plan", "action": "none"},
+        {"action": "check_dob", "slots": {"dob": "1990-08-15"}},
+        {"say": "Verified. Aapka EMI Rs 4,500 overdue hai.", "asks": "payment_plan", "action": "none"},
+    ])
+    s.greeting()
+    await s.handle("haan main hi hoon")
+    await s.handle("pandrah August unnees sau nabbe")
+    assert s.verified
+
+
+def test_end_call_in_action_is_normalised():
+    from app.agent import _normalise
+    assert _normalise({"action": "end_call"}) == {"action": "none", "end_call": True}
+
+
+async def test_one_dob_check_per_answer():
+    s = session([
+        {"say": "Dhanyavaad.", "asks": "dob", "action": "confirm_name"},
+        {"action": "check_dob", "slots": {"dob": "1990-08-14"}},
+        {"action": "check_dob", "slots": {"dob": "1990-08-14"}},
+        {"say": "Yeh match nahi hua, ek baar phir bataiye.", "asks": "dob", "action": "none"},
+    ])
+    s.greeting()
+    await s.handle("haan main hi hoon")
+    r = await s.handle("14 August 1990")
+    assert s.dob_attempts == 1 and not r.end_call
+
+
+async def test_rejected_promise_keeps_call_open():
+    s = session([{"say": "Done, recorded.", "action": "record_ptp",
+                  "slots": {"amount": 7800, "date": "2027-02-28"}, "end_call": True}] * 3)
+    s.verified = True
+    r = await s.handle("end of February")
+    assert s.ptp is None and not r.end_call
+
+
+async def test_one_llm_failure_asks_to_repeat_two_end_the_call():
+    import pytest
+    from app.llm import LLMError
+    s = session([])          # every call raises: replies exhausted
+    s.greeting()
+    r = await s.handle("haan")
+    assert r.error and not r.end_call and "dobara" in r.say
+    with pytest.raises(LLMError):
+        await s.handle("haan")
+
+
+async def test_callback_request_is_recorded_from_spoken_time():
+    s = session([
+        {"say": "Theek hai.", "asks": "none", "action": "none"},
+        {"say": "Kal 11 baje call karenge. Dhanyavaad.", "asks": "none", "action": "record_callback",
+         "slots": {}, "end_call": True},
+    ])
+    s.greeting()
+    r = await s.handle("Main unka bhai hoon. Kal subah 11 baje call karna.")
+    assert s.callback and s.callback.at.hour == 11 and s.callback.at.day == 29 and r.end_call
+
+
+def test_runtime_guard_knows_formal_hindi_loan_words():
+    # found by the QA suite: the agent said 'ऋण' (loan) before verification and the guard missed it
+    from app.compliance import pre_verification_leak
+    for word in ("ऋण", "कर्ज", "उधार", "karz"):
+        assert pre_verification_leak(f"आपकी {word} की जानकारी", []) is not None

@@ -49,8 +49,8 @@ async def finish_call(call_id, outcome: dict | None, turns: list[dict], error: s
             json.dumps(outcome) if outcome else None, error)
         await c.executemany(
             """INSERT INTO turns (call_id, idx, speaker, text, asks, action, verified_at_say, stt_ms,
-                                  llm_ms, llm_calls, tts_first_ms, turn_ms, tts_cached)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)""",
+                                  llm_ms, llm_calls, tts_first_ms, turn_ms, tts_cached, error)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)""",
             [(call_id, i, t["speaker"], t["text"], t.get("asks"), t.get("action"), t.get("verified_at_say"),
               t.get("stt_ms"), t.get("llm_ms"), t.get("llm_calls"), t.get("tts_first_ms"), t.get("turn_ms"),
-              t.get("tts_cached")) for i, t in enumerate(turns)])
+              t.get("tts_cached"), t.get("error")) for i, t in enumerate(turns)])

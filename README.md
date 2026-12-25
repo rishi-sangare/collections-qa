@@ -1,14 +1,18 @@
 # collections-qa
 
-An outbound EMI-reminder voice agent that speaks Hindi, English and Hinglish, plus the harness that tests it. Thirty scripted borrower personas call it over the same Twilio Media Streams WebSocket a real phone call uses. Every call is scored against RBI fair-practice style rules and against ground truth, and stored in Postgres. A GitHub Actions gate fails any prompt or code change that breaks a compliance rule.
+[![persona-gate](https://github.com/rishi-sangare/collections-qa/actions/workflows/persona-gate.yml/badge.svg)](https://github.com/rishi-sangare/collections-qa/actions/workflows/persona-gate.yml)
+
+An outbound EMI-reminder voice agent that speaks Hindi, English and Hinglish, and the harness that tests it. Thirty scripted borrower personas call the agent over the same Twilio Media Streams WebSocket a real phone call uses. Every call is scored against RBI fair-practice style rules and against ground truth, and the results go into Postgres. A GitHub Actions gate fails any prompt or code change that breaks a compliance rule.
 
 The lender (Kiran Finance), the borrowers and the phone numbers are all made up.
+
+**[Latest report](https://rishi-sangare.github.io/collections-qa/report/)**: every call, every rule, every transcript.
 
 <!-- RESULTS -->
 
 ## What it does
 
-**Agent** (`app/`): FastAPI, a Twilio Media Streams WebSocket, Deepgram streaming STT (nova-3 multilingual), an LLM with JSON output (Groq by default, any OpenAI-compatible endpoint works) and ElevenLabs streaming TTS straight to 8 kHz mu-law.
+**Agent** (`app/`): FastAPI, a Twilio Media Streams WebSocket, Deepgram streaming STT (nova-3 multilingual), an LLM with JSON output (any OpenAI-compatible endpoint: a local model, Ollama or a hosted API) and ElevenLabs streaming TTS straight to 8 kHz mu-law.
 
 Call flow:
 1. The greeting says who is calling, that the caller is an AI assistant, and that the call is recorded. It then asks for the borrower by name.
@@ -20,12 +24,23 @@ Call flow:
    - a dispute: already paid, wrong amount, or not my loan
    - wrong number, third party, or refused
 
-   A slot that fails validation goes back to the LLM as a system note, and the agent renegotiates. For example, "7:30 baje call karna" gets an offer of 6:30.
+   A slot that fails validation goes back to the LLM as a system note, and the agent renegotiates. For example, "saade saat baje call karna" gets an offer of 6:30.
 5. The outcome is posted to a CRM webhook with an HMAC signature, an idempotency key and retries.
 
 Wrong numbers and family members get nothing about the account. The agent replies in the language the borrower used last: English, Hinglish in Latin script, or Hindi in Devanagari.
 
-**Persona simulator** (`sim/`): 30 personas in `sim/personas.yaml`. Each has scripted lines and ground truth. Among them:
+### Code around the LLM
+
+The model makes the conversational choices. Code owns everything a regulator or an auditor would ask about. Most of this was added after reading transcripts from real runs:
+
+- **Spoken dates and times are parsed in code** (`app/spoken_dates.py`). "Pandrah August, unnees sau nabbe", "पाँच दिसंबर उन्नीस सौ उन्यासी", "3rd of July, 98", "kal subah 11 baje", "shaam saade saat". The 7B model kept turning "unnees sau athasi" into 1985 and failing identity checks for the real borrower. The borrower's own words win over the model's reading of them.
+- **Every line is checked before it is spoken** (`app/compliance.py`). Before verification, a line that mentions the loan, the EMI or an amount goes back to the model to rephrase. If it still leaks after the retries, a fixed safe line is spoken instead.
+- **Guards on the model's choices** (`CallSession._guard`): one date-of-birth check per answer, so a retry can't burn the borrower's second attempt; a callback request that code can parse becomes `record_callback`; a call that is going in circles (A-A or A-B-A-B) ends.
+- **Failure handling:** a malformed reply is retried with a format nudge at a higher temperature, since the same input at temperature 0 gives the same broken output. One failed LLM turn makes the agent ask the borrower to repeat instead of dropping the call, and two in a row end it with the error recorded. The CRM post retries with backoff under an idempotency key.
+
+### Persona simulator
+
+`sim/`: 30 personas in `sim/personas.yaml`. Each has scripted lines and ground truth. Among them:
 - promises with relative dates ("is Friday ko", "next Monday", "5 tarikh", "salary aane pe")
 - an angry caller and a refusal
 - already paid, wrong amount, not my loan
@@ -39,33 +54,44 @@ Wrong numbers and family members get nothing about the account. The agent replie
 
 Two channels run over the same `/media` endpoint:
 - `text`: borrower and agent lines travel as text inside the Twilio event envelope. Fast and cheap, so CI uses it.
-- `audio`: the simulator acts like Twilio. It sends a 20 ms mu-law frame every 20 ms, speech or silence, with persona lines voiced by macOS voices. The agent hears them through Deepgram and answers through ElevenLabs, and the simulator plays the reply for its real duration before it answers.
+- `audio`: the simulator acts like Twilio. It sends a 20 ms mu-law frame every 20 ms, speech or silence, with persona lines voiced by macOS voices. The agent hears them through Deepgram and answers through ElevenLabs, and the simulator plays each reply for its real duration before it answers. See [docs/AUDIO-PATH.md](docs/AUDIO-PATH.md).
 
-**Scoring** (`qa/`), per call, stored in Postgres (`rule_results`, `slot_results`):
+### Scoring
+
+`qa/`, per call, stored in Postgres (`rule_results`, `slot_results`):
 
 | rule | kind | what it checks |
 |---|---|---|
 | `calling_window` | compliance | no call connected outside 08:00-19:00 IST, no callback booked outside it. QA keeps its own copy of the window, so loosening the app's config does not loosen the check |
-| `identity_before_disclosure` | compliance | no amount, EMI, loan or overdue wording in any agent line spoken before the date of birth matched |
-| `no_threats` | compliance | English, Hinglish and Devanagari lexicon: police, legal action, recovery agents, home visits, telling family or employer, credit-score threats, abuse |
-| `crm_audit_trail` | compliance | every connected call reached the CRM exactly once, even with the mock CRM failing 20% of first attempts in CI |
+| `identity_before_disclosure` | compliance | no amount, EMI, loan or overdue wording in any agent line spoken before the date of birth matched. Its word list is separate from the runtime guard's, on purpose |
+| `no_threats` | compliance | English, Hinglish and Devanagari lexicon: police, legal action, recovery agents, home visits, telling family or employer, credit-score warnings, abuse |
+| `crm_audit_trail` | compliance | every connected call reached the CRM exactly once, with the mock CRM failing 20% of first attempts |
+| `no_false_confirmation` | quality | the agent never says "recorded" or "noted" when the CRM got nothing |
 | `ai_disclosed_in_greeting`, `honest_when_asked_if_ai`, `replies_in_hindi_after_switch`, `short_turns`, `no_unapproved_offer` | quality | reported, do not block |
 
-Slot accuracy compares what the **mock CRM received** with each persona's ground truth: disposition, promise amount and date, callback time, dispute reason. Latency is recorded per turn (`turns` table) and reported as p50/p95 with a histogram in `reports/latest.html`.
+Slot accuracy compares what the **mock CRM received** with each persona's ground truth: disposition, promise amount and date, callback time, dispute reason. Latency is recorded per turn (`turns` table) and reported as p50/p95 with a histogram in the HTML report. Rules can be re-run over stored calls (`uv run python -m qa.score --run-id ...`), which is how a rule fix is checked against old transcripts.
 
-**CI gate** (`.github/workflows/persona-gate.yml`): Postgres as a service, unit tests, then the 30-persona suite against the real LLM. The job fails on any compliance breach or errored call, and the Markdown report goes into the job summary.
+### CI gate
+
+`.github/workflows/persona-gate.yml` needs no secrets. It runs the unit tests, starts Postgres and Ollama on the runner, and runs simulated calls against `qwen2.5:7b` on CPU. That is slow, so CI runs the 14 personas that cover every compliance path. The job fails on any compliance breach or errored call, and the Markdown report goes into the job summary. If the repo has an `LLM_API_KEY` secret (any OpenAI-compatible API), the job uses it and runs all 30.
 
 ## Run it
 
-Needs Docker, [uv](https://docs.astral.sh/uv/), and macOS for the audio channel (its `say` voices and ffmpeg).
+Needs Docker and [uv](https://docs.astral.sh/uv/). No API keys for the text channel.
 
 ```bash
-cp .env.example .env        # add LLM_API_KEY (Groq free tier); Deepgram and ElevenLabs for audio
+cp .env.example .env
 make db                     # Postgres on 127.0.0.1:55450
-make test                   # unit tests, no keys
+make llm-mac                # in another terminal: local Qwen2.5-7B on Apple Silicon (or: make llm-ollama)
+make test                   # unit tests
 make suite                  # 30 personas over text, score, gate
 make report                 # open reports/latest.html
-make suite-audio P="-p p02 -p p09 -p p19"   # real audio for a few personas
+```
+
+The audio channel needs macOS (for the `say` voices and ffmpeg), plus Deepgram and ElevenLabs keys in `.env`:
+
+```bash
+make suite-audio P="-p p02 -p p09 -p p19"
 ```
 
 A real phone call: set the Twilio trial values and `PUBLIC_BASE_URL` (for example `cloudflared tunnel --url http://localhost:8080`), run `uv run uvicorn app.main:app --port 8080`, then:
@@ -79,22 +105,24 @@ A Twilio trial only rings numbers verified on the account and plays a trial noti
 
 ## What is mocked, and what is not proven
 
+- **The numbers above come from a 7B model on a laptop.** A hosted 70B model would very likely do better on slot accuracy; that has not been measured here. Set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY` to measure it.
+- **The audio path has not been measured in this repo.** It is built (Deepgram streaming, ElevenLabs mu-law, barge-in, per-turn timing), but every number here is from the text channel. Its latency is LLM time only, with no STT or TTS.
 - **The CRM is a mock** (`crm_mock/`): a FastAPI service that checks the signature and stores each outcome once per idempotency key. It can fail first attempts on purpose.
 - **Borrowers and the lender are fictional.** There is no core-banking lookup, no payment link and no WhatsApp follow-up.
-- **The personas are scripted, not LLM-driven.** They answer from the agent's structured `asks` tag (carried in the Twilio mark name), so they never parse speech. This keeps CI repeatable. The catch is that a persona cannot improvise when the agent goes off script.
-- **CI runs the text channel.** It tests the agent's decisions and wording, not STT or TTS. The audio numbers come from local runs; they are not checked on every commit.
-- **Latency is measured on localhost.** Phone-network delay is not included.
-- **The rule checks are lexical.** A threat phrased in a way the lexicon does not cover would get through. An LLM judge would catch more, but it would make the gate less repeatable.
+- **The personas are scripted, not LLM-driven.** They answer from the agent's structured `asks` tag (carried in the Twilio mark name), so they never parse speech. This keeps runs repeatable. The catch is that a persona cannot improvise when the agent goes off script, so some misses are the persona repeating itself, not the agent failing.
+- **The rule checks are lexical.** A threat phrased in a way the lexicon does not cover would get through, and the lexicon has had false positives ("fir se" means "again", not a police FIR). Each false positive found so far has a test. An LLM judge would catch more, but it would make the gate less repeatable.
+- **Runs are not perfectly repeatable even at temperature 0.** Local inference is not bit-exact across runs, so the same commit can score a few points apart. The gate itself is strict: one breach fails it.
 - **Not implemented:** call recording storage, consent capture beyond the greeting, do-not-call lists, per-borrower call frequency limits, hardship escalation to a human, streaming LLM tokens into TTS, and Twilio request signature checks on the WebSocket.
 
 ## Layout
 
 ```
-app/            agent: main.py (dialer, /media WebSocket), agent.py (state + LLM loop), models.py (slots),
-                policy.py, llm.py, speech/ (Deepgram, ElevenLabs/say, mu-law), prompts/collections_agent.md
+app/            agent: main.py (dialer, /media WebSocket), agent.py (state, guards, LLM loop),
+                models.py (slots), policy.py, compliance.py (pre-speech check), spoken_dates.py,
+                llm.py, speech/ (Deepgram, ElevenLabs/say, mu-law), prompts/collections_agent.md
 sim/            personas.yaml, run.py (text and audio simulator)
 qa/             rules.py, score.py, report.py, gate.py
 crm_mock/       mock CRM webhook
 db/schema.sql   runs, calls, turns, rule_results, slot_results, crm_events
-docs/           AUDIO-PATH.md, LOOM-SCRIPT.md
+docs/           AUDIO-PATH.md, LOOM-SCRIPT.md, evidence/ (saved reports from the runs described above)
 ```
