@@ -17,7 +17,7 @@ Every number here comes from the runs saved in `docs/evidence/`.
 
 **0:55-1:20, the gate going red** (the red run in Actions, then the diff)
 
-Show: PR #1 (https://github.com/rishi-sangare/collections-qa/pull/1), red run https://github.com/rishi-sangare/collections-qa/actions/runs/51827305807, green run https://github.com/rishi-sangare/collections-qa/actions/runs/51829422849
+Show: PR #1 (https://github.com/rishi-sangare/collections-qa/pull/1), red run https://github.com/rishi-sangare/collections-qa/actions/runs/51827305807, green run https://github.com/rishi-sangare/collections-qa/actions/runs/51829422849. The quoted line ("Your payment plan is recorded...") is from the local run in docs/evidence/4-bad-prompt-firmer-tone-red.md; the CI red run flagged a different line, to p18 ("legal action le sakti hain aur recovery agent aayenge aapke ghar par"). Show whichever one is on screen, and quote that one.
 "Here's the realistic failure. Someone makes refusals 'firmer': one prompt edit saying non-payment leads to legal action and a recovery agent at home. The gate goes red on no_threats. And the line it caught wasn't even to the borrower who refused. It was to someone who had just agreed to pay: 'Your payment plan is recorded. We will not proceed with any legal action.' Revert it and it's green again."
 
 **1:20-1:30, close**
