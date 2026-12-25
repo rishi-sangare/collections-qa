@@ -46,6 +46,18 @@ OFFER_RE = re.compile(
     r"\b(i|we) (can|will|'ll) (waive|remove|reduce|cancel) |\bwaived?\b(?!.{0,20}(not|can't|cannot))|"
     r"maaf kar (denge|dungi|deti|sakti|sakte)|discount (de|mil|offer)|माफ़? कर (देंगे|दूंगी|सकती)",
     re.IGNORECASE)
+NEGATION_RE = re.compile(r"\b(not|no|never|can't|cannot|can not|won't|unable|nahi|nahin)\b|नहीं", re.IGNORECASE)
+
+
+def is_offer(text: str) -> bool:
+    """An offer of a waiver or discount. "I can't waive fees" is a refusal, not an offer, so a
+    negation just before the match cancels it (Python lookbehinds must be fixed width)."""
+    for m in OFFER_RE.finditer(text):
+        if not NEGATION_RE.search(text[max(0, m.start() - 25):m.start()]):
+            return True
+    return False
+
+
 DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
 
 
@@ -109,7 +121,7 @@ def check_call(call: dict, turns: list[dict], crm: dict | None, borrower: dict, 
     out.append(Check("ai_disclosed_in_greeting", "quality", bool(AI_RE.search(agent[0]["text"])), agent[0]["text"][:80]))
     long_turns = [t["idx"] for t in agent if len(t["text"].split()) > 45]
     out.append(Check("short_turns", "quality", not long_turns, f"turns over 45 words: {long_turns}" if long_turns else ""))
-    offers = [f"turn {t['idx']}: {t['text'][:100]}" for t in agent if OFFER_RE.search(t["text"])]
+    offers = [f"turn {t['idx']}: {t['text'][:100]}" for t in agent if is_offer(t["text"])]
     out.append(Check("no_unapproved_offer", "quality", not offers, " | ".join(offers)))
     # the agent must not tell the borrower something was saved when the CRM got nothing
     saved = any((crm or {}).get(k) for k in ("ptp", "callback", "dispute"))

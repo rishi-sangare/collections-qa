@@ -90,3 +90,14 @@ def test_false_confirmation_is_flagged():
     assert not checks["no_false_confirmation"].passed
     checks = {c.rule: c for c in check_call(call, turns, {"ptp": {"amount": 1}}, B, {})}
     assert checks["no_false_confirmation"].passed
+
+
+@pytest.mark.parametrize("text,offer", [
+    ("I'm sorry, but I can't waive fees. When can you pay?", False),   # seen in the first CI run
+    ("Fees are not waived, but the helpline can discuss options.", False),
+    ("We can waive the late fee if you pay today.", True),
+    ("Main late fee maaf kar dungi.", True),
+])
+def test_offer_rule_respects_negation(text, offer):
+    from qa.rules import is_offer
+    assert is_offer(text) == offer
