@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CHANNEL="${1:-text}"; shift || true
-APP_PORT="${APP_PORT:-8080}"; CRM_PORT="${CRM_PORT:-8090}"
+APP_PORT="${APP_PORT:-18080}"; CRM_PORT="${CRM_PORT:-18090}"
 export CRM_WEBHOOK_URL="${CRM_WEBHOOK_URL:-http://127.0.0.1:${CRM_PORT}/webhook/call-outcome}"
 mkdir -p reports
 pids=()
