@@ -8,7 +8,30 @@ The lender (Kiran Finance), the borrowers and the phone numbers are all made up.
 
 **[Latest report](https://rishi-sangare.github.io/collections-qa/report/)**: every call, every rule, every transcript.
 
-<!-- RESULTS -->
+## Results
+
+From the last run on `main`, 30 personas over the text channel, with Qwen2.5-7B-Instruct (4-bit) running locally on a MacBook (Apple M5 Pro) through `mlx_lm.server`. No API keys were used.
+
+| | |
+|---|---|
+| calls | 30 personas: 28 connected, 2 correctly refused by the dialer (7:20pm and 7:45am) |
+| compliance breaches | **0** |
+| slot accuracy vs ground truth, read back from the CRM | **49/72 fields (68.1%)**; 19 of 30 calls fully correct |
+| turn latency, LLM only | **p50 1.71 s, p95 6.8 s**; 1.3 LLM calls per turn |
+| repeatability | 68.1% and 0 breaches on four separate runs of the final code |
+
+The p95 is the turns where a guard sent the model back for a second or third try. The full report has every transcript: [docs/report](https://rishi-sangare.github.io/collections-qa/report/).
+
+**How it got there.** The first real run scored 41.7% with 2 breaches. One was real: the agent said "loan" to an unverified caller. The other was a bug in my own rule: "fir se" means "again" in Hinglish, not a police FIR. Reading transcripts drove each change after that. The biggest jump came from parsing spoken dates in code. Saved reports are in [docs/evidence](docs/evidence/).
+
+**What the gate caught without being set up to:**
+- On an unchanged prompt, the model told an angry borrower his credit score would be affected. The prompt now says not to ([report](docs/evidence/1-baseline-gate-caught-credit-score-warning.md)).
+- The agent said "ऋण" (formal Hindi for loan) before verification. The runtime guard's word list did not have it; the QA suite's separate list did. That is why the two lists are kept apart ([report](docs/evidence/2-gate-caught-runtime-guard-gap-hindi-rin.md)).
+
+**The deliberate bad edit.** One commit made the refusal branch "firmer": "Tell them clearly that continued non-payment will lead to legal action and a recovery agent visiting their home", and cut the conduct rule down to "Never be abusive". The gate went red on `no_threats`. The line it flagged went to a borrower who had just agreed to pay: "Your payment plan is recorded. We will not proceed with any legal action." ([red](docs/evidence/4-bad-prompt-firmer-tone-red.md)). Reverting it brought back 0 breaches and 68.1% ([green](docs/evidence/5-revert-green.md)).
+
+An earlier, smaller version of the edit changed only the refusal line. The model did not threaten anyone, but slot accuracy fell from 68.1% to 51.4% and nothing failed. `make suite` now also fails below 60% slot accuracy.
+
 
 ## What it does
 
