@@ -47,7 +47,7 @@ Call flow:
    - a dispute: already paid, wrong amount, or not my loan
    - wrong number, third party, or refused
 
-   A slot that fails validation goes back to the LLM as a system note, and the agent renegotiates. For example, "saade saat baje call karna" gets an offer of 6:30.
+   A slot that fails validation goes back to the LLM as a system note, and the agent renegotiates. For example, when the son asks for "रात 9 बजे" (9pm), the callback is rejected, the agent asks for another time, and 6pm is booked.
 5. The outcome is posted to a CRM webhook with an HMAC signature, an idempotency key and retries.
 
 Wrong numbers and family members get nothing about the account. The agent replies in the language the borrower used last: English, Hinglish in Latin script, or Hindi in Devanagari.

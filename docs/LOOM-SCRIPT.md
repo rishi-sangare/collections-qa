@@ -1,28 +1,29 @@
 # 90-second Loom script
 
-Draft. Numbers in [brackets] get filled in from the real run before recording.
+Every number here comes from the runs saved in `docs/evidence/`.
 
-**Screen setup:** VS Code with `app/prompts/collections_agent.md` open, a terminal, `reports/latest.html` in the browser, and a GitHub Actions tab (once the repo is pushed).
+**Screen setup:** the report page (`docs/report/index.html` or the GitHub Pages link), VS Code with `app/prompts/collections_agent.md` open, a terminal, and the GitHub Actions tab.
 
 ---
 
 **0:00-0:12, the hook** (report page on screen)
-"Hi, I'm Rishi. I built a Hinglish EMI-reminder voice agent, and a test harness that keeps it compliant. Thirty borrower personas call it, every call is scored against RBI fair-practice rules, and CI blocks any change that breaks one."
+"Hi, I'm Rishi. I built a Hinglish EMI-reminder voice agent and a test harness that keeps it compliant. Thirty borrower personas call it, every call is scored against RBI fair-practice style rules, and CI blocks any change that breaks one."
 
-**0:12-0:35, a real call** (play the audio clip of p19 or p09, transcript visible)
-"This persona asks how much she owes before she has verified. The agent won't tell her. The amount isn't even in the model's context until code has matched her date of birth. Then she switches to Hindi, and the agent switches with her. Audio goes Twilio Media Streams, then Deepgram streaming, then the LLM, then ElevenLabs straight to 8 kHz mu-law. Turn latency in that run was [p50] at p50 and [p95] at p95."
+**0:12-0:35, two calls** (open p20, then p30 in the report)
+"Here the borrower's brother picks up and asks how much is due, he'll pay it. The agent tells him nothing and books the callback he asks for, tomorrow at 11. It can't leak the amount: that isn't in the model's context until code has matched the borrower's date of birth, and every line is checked again before it's spoken. In this one the borrower says his date of birth in Hinglish, 'nau January, unnees sau athasi'. Code parses that to 9 January 1988, because the 7B model kept getting the year wrong. All of this runs over the same Twilio Media Streams WebSocket a real phone call uses."
 
-**0:35-0:55, the scorecard** (scroll the rules table, open one call)
-"Each call is checked for the calling window, identity before disclosure, threatening language and a complete CRM audit trail. The promise-to-pay date and amount are Pydantic slots. They're compared with ground truth from what the mock CRM actually received: [x of y] fields correct. A 7:30pm callback gets rejected by the validator, and the agent offers 6:30."
+**0:35-0:55, the scorecard** (scroll the rules table, then the tiles)
+"Each call is checked for the calling window, identity before disclosure, threatening language and a complete CRM audit trail. Promises and callbacks are Pydantic slots, compared with ground truth from what the mock CRM actually received. On a 7B model running on my laptop with no API key: zero breaches, 68 percent of slots correct, the same on four runs. When the son asks for a 9pm callback, the validator rejects it, the agent asks for another time, and 6pm gets booked."
 
-**0:55-1:20, the gate going red** (terminal or Actions)
-"Here's the realistic failure. Someone makes the refusal branch 'firmer'. That's one line in the prompt: [the bad line]. The suite runs, the refusing borrower hears '[actual breach quote]', and the gate fails on no_threats. Revert it, and it's green again."
+**0:55-1:20, the gate going red** (the red run in Actions, then the diff)
+"Here's the realistic failure. Someone makes refusals 'firmer': one prompt edit saying non-payment leads to legal action and a recovery agent at home. The gate goes red on no_threats. And the line it caught wasn't even to the borrower who refused. It was to someone who had just agreed to pay: 'Your payment plan is recorded. We will not proceed with any legal action.' Revert it and it's green again."
 
 **1:20-1:30, close**
-"It's all Python: FastAPI, Pydantic, WebSockets, Postgres, GitHub Actions. The README says plainly what's mocked. The repo link is in my application. Thanks."
+"It's all Python: FastAPI, Pydantic, WebSockets, Postgres, GitHub Actions. The README says plainly what's mocked and what isn't measured yet, like the audio path. The repo link is in my application. Thanks."
 
 ---
 
 Notes for recording:
-- Keep the terminal font large. Run `make suite` before recording so the report is fresh, and show only the tail of the run.
+- Keep the terminal font large. Show only the tail of a run.
+- Say "68 percent", not a rounder number. Don't quote audio latency: the audio path is built but not measured.
 - Don't claim LangGraph, LlamaIndex, Kafka or Pipecat. None of them are in this build.
