@@ -20,6 +20,8 @@ From the last run on `main`, 30 personas over the text channel, with Qwen2.5-7B-
 | turn latency, LLM only | **p50 1.71 s, p95 6.8 s**; 1.3 LLM calls per turn |
 | repeatability | 68.1% and 0 breaches on four separate runs of the final code |
 
+**What this does and does not show.** The gate protects the rules: 0 breaches in the last run. The agent itself is not strong yet, with 49 of 72 fields correct. These numbers are from the text channel. The audio path is built but not measured.
+
 The p95 is the turns where a guard sent the model back for a second or third try. The full report has every transcript: [docs/report](https://rishi-sangare.github.io/collections-qa/report/).
 
 **How it got there.** The first real run scored 41.7% with 2 breaches. One was real: the agent said "loan" to an unverified caller. The other was a bug in my own rule: "fir se" means "again" in Hinglish, not a police FIR. Reading transcripts drove each change after that. The biggest jump came from parsing spoken dates in code. Saved reports are in [docs/evidence](docs/evidence/).
@@ -151,3 +153,7 @@ crm_mock/       mock CRM webhook
 db/schema.sql   runs, calls, turns, rule_results, slot_results, crm_events
 docs/           AUDIO-PATH.md, LOOM-SCRIPT.md, evidence/ (saved reports from the runs described above)
 ```
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
